@@ -17,10 +17,12 @@
  *   VERBOSE=1                        cetak setiap pesan yang diterima (lihat protokol + isi) di terminal backend
  *   XMPP_DOMAIN=localhost  XMPP_PASSWORD=...   (jika XMPP_PASSWORD diisi, autentikasi PLAIN diperiksa)
  *
- * Endpoint: POST /ingest, WS /ws, WS /xmpp, GET /data, GET /stats, GET|POST /reset, GET /health
+ * Endpoint: POST /ingest, WS /ws, WS /xmpp, GET /dashboard (web), GET /data?limit=N, GET /series?limit=N, GET /stats, GET|POST /reset, GET /health
  */
 const http = require("http");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const mqtt = require("mqtt");
 const coap = require("coap");
 const { WebSocketServer } = require("ws");
@@ -43,7 +45,10 @@ const VERBOSE = process.env.VERBOSE === "1";   // 1 = cetak tiap pesan yang dite
 const store = [];
 let stats;
 const mq = { published: 0, failed: 0, totalAckMs: 0, received: 0 };
+const SERIES_MAX = 2000;   // titik maksimum per device per parameter (terpisah dari 1000 pesan terakhir)
+let series = {};            // parameter -> device -> [[t_terima, t_sensor, seq, nilai, protokol], ...]
 function resetStats() {
+  series = {};
   stats = { first: null, last: null, bytes: 0, byVia: {}, devices: {} };
   store.length = 0;
   mq.published = mq.failed = mq.totalAckMs = mq.received = 0;
@@ -63,7 +68,60 @@ function save(via, payload, bytes) {
   if (d.seqs.has(payload.seq)) d.duplicates++;
   else { d.seqs.add(payload.seq); d.received++; }
   if (payload.seq > d.maxSeq) d.maxSeq = payload.seq;
+  addSeries(via, payload);
   if (VERBOSE) console.log(`[${via}] ${JSON.stringify(payload)}`);
+}
+
+// ---------------------------------------------------------------- parser data sensor -> deret per parameter
+// Format 1: "SENSE 19:51:15.598 22-5-2020 T:27.64 H:75.75 P:91.87"      -> temperature, humidity, pressure
+// Format 2: "SENSE 1 babe 2018-3-2 10:03:41.751 [256, -54, -54]"          -> vib_x, vib_y, vib_z (getaran tanah)
+// Timestamp sensor tidak punya zona waktu -> diperlakukan sebagai UTC agar tampil persis seperti di data.
+function toMs(dateStr, h, mi, s, frac) {
+  let y, mo, d, m;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(dateStr))) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(dateStr))) [d, mo, y] = [+m[1], +m[2], +m[3]];
+  else return null;
+  return Date.UTC(y, mo - 1, d, +h, +mi, +s, frac ? Math.round(parseFloat("0." + frac) * 1000) : 0);
+}
+
+function parseSense(line) {
+  line = line.trim();
+  let m = /^SENSE\s+(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d+))?\s+(\S+)\s+(.+)$/.exec(line);
+  if (m) {
+    const names = { T: "temperature", H: "humidity", P: "pressure" };
+    const fields = {};
+    for (const kv of m[6].matchAll(/([A-Za-z_]\w*):(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)/g))
+      fields[names[kv[1].toUpperCase()] || kv[1].toLowerCase()] = parseFloat(kv[2]);
+    return Object.keys(fields).length ? { ts: toMs(m[5], m[1], m[2], m[3], m[4]), fields } : null;
+  }
+  m = /^SENSE\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d+))?\s*\[([^\]]*)\]/.exec(line);
+  if (m) {
+    const vals = m[8].split(",").map((x) => parseFloat(x)).filter(Number.isFinite);
+    if (!vals.length) return null;
+    const axes = ["vib_x", "vib_y", "vib_z"], fields = {};
+    vals.forEach((v, i) => { fields[axes[i] || "vib_" + (i + 1)] = v; });
+    return { ts: toMs(m[3], m[4], m[5], m[6], m[7]), fields };
+  }
+  return null;
+}
+
+function flat(v, key, out) {   // data terstruktur (mis. dari CSV): semua nilai numerik
+  if (typeof v === "number" && Number.isFinite(v)) { if (key && key !== "pad") out[key] = v; }
+  else if (Array.isArray(v)) v.forEach((x, i) => flat(x, key + "[" + (i + 1) + "]", out));
+  else if (v && typeof v === "object") for (const k of Object.keys(v)) flat(v[k], key ? key + "." + k : k, out);
+  return out;
+}
+
+function addSeries(via, payload) {
+  const line = payload.data && typeof payload.data.line === "string" ? payload.data.line : null;
+  const parsed = line ? parseSense(line) : null;
+  const f = parsed ? parsed.fields : flat(payload.data, "", {});
+  const dev = payload.device_id || "unknown", t = Date.now();
+  for (const k of Object.keys(f)) {
+    const arr = ((series[k] ??= {})[dev] ??= []);
+    arr.push([t, parsed ? parsed.ts : null, payload.seq, f[k], via]);
+    if (arr.length > SERIES_MAX + 200) arr.splice(0, 200);
+  }
 }
 
 function buildStats() {
@@ -164,7 +222,28 @@ const server = http.createServer((req, res) => {
         .then(() => sendJson(res, 200, { status: "ok" }))
         .catch((e) => sendJson(res, 502, { status: "error", message: "broker: " + e.message }));
     });
-  } else if (req.method === "GET" && url === "/data") sendJson(res, 200, store.slice(-20));
+  } else if (req.method === "GET" && (url === "/dashboard" || url === "/")) {
+    // Dashboard web (dashboard.html di folder yang sama dengan backend.js)
+    fs.readFile(path.join(__dirname, "dashboard.html"), (err, buf) => {
+      if (err) return sendJson(res, 404, { status: "dashboard.html tidak ditemukan di folder backend" });
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+      });
+      res.end(buf);
+    });
+  } else if (req.method === "GET" && url === "/series") {
+    const limit = Math.min(Math.max(parseInt(new URL(req.url, "http://x").searchParams.get("limit"), 10) || 500, 1), SERIES_MAX);
+    const out = {};
+    for (const [f, dm] of Object.entries(series)) {
+      out[f] = {};
+      for (const [d, arr] of Object.entries(dm)) out[f][d] = arr.slice(-limit);
+    }
+    sendJson(res, 200, { fields: out });
+  } else if (req.method === "GET" && url === "/data") {
+    const limit = Math.min(Math.max(parseInt(new URL(req.url, "http://x").searchParams.get("limit"), 10) || 20, 1), MAX_STORE);
+    sendJson(res, 200, store.slice(-limit));   // urutan: terlama -> terbaru
+  }
   else if (req.method === "GET" && url === "/stats") sendJson(res, 200, buildStats());
   else if (req.method === "GET" && url === "/health") sendJson(res, 200, { status: "ok", mqttConnected: client.connected });
   else if (url === "/reset" && (req.method === "POST" || req.method === "GET")) {

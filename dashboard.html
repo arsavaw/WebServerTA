@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IoT Dashboard</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#6a737d;--bd:#e1e4e8;--ac:#2563eb;--ok:#16a34a;--bad:#dc2626}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--tx:#e6e9ee;--mu:#98a2b0;--bd:#2a313b;--ac:#60a5fa;--ok:#4ade80;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:2}
+h1{font-size:17px;margin:0;flex:1 1 auto}
+.st{font-size:12px;color:var(--mu)} .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mu);margin-right:5px}
+.dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
+button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:5px 10px}
+button{cursor:pointer} button:hover{border-color:var(--ac)} button.danger:hover{border-color:var(--bad);color:var(--bad)}
+main{padding:16px;max-width:1200px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px 12px}
+.card .l{font-size:12px;color:var(--mu)} .card .v{font-size:22px;font-weight:600;margin-top:2px} .card .s{font-size:12px;color:var(--mu)}
+.bad{color:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chip{border-radius:999px;padding:3px 12px}
+.chip.act{background:var(--ac);border-color:var(--ac);color:#fff}
+section{background:var(--card);border:1px solid var(--bd);border-radius:8px;margin-bottom:14px;overflow:hidden}
+section h2{font-size:14px;margin:0;padding:10px 12px;border-bottom:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+section h2 span.sp{flex:1}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:6px 12px;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{font-size:12px;color:var(--mu);font-weight:600} tr:last-child td{border-bottom:0}
+td.d{white-space:normal;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Consolas,monospace;font-size:12px;cursor:pointer}
+tr.open td.d{white-space:pre-wrap;word-break:break-all}
+.b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#6b728022;color:var(--mu)}
+.b.http{background:#2563eb22;color:#3b82f6}.b.ws{background:#16a34a22;color:var(--ok)}.b.coap{background:#ea580c22;color:#f97316}
+.b.mqtt{background:#9333ea22;color:#a855f7}.b.xmpp{background:#db277722;color:#ec4899}
+.empty{padding:24px;text-align:center;color:var(--mu)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0}
+.lg{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:999px;padding:2px 10px;font-size:12px;cursor:pointer;user-select:none}
+.lg i{width:10px;height:10px;border-radius:50%;display:inline-block}.lg.off{opacity:.4}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:10px;padding:12px}
+.ch{border:1px solid var(--bd);border-radius:8px;padding:8px 10px;min-width:0}
+.ch .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ch .t b{font-size:13px}.ch .t span{font-size:12px;color:var(--mu)}
+.ch.wide{grid-column:1/-1}
+.ch .lgd{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mu);margin:2px 0 0}
+.ch .lgd i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.ch svg{width:100%;height:auto;display:block}
+.gl{stroke:var(--bd)}.tk{fill:var(--mu);font-size:10.5px}
+.tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:4px 8px;font-size:12px;box-shadow:0 2px 8px #0003;z-index:5;display:none;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>IoT Dashboard</h1>
+  <span class="st"><span id="dot" class="dot"></span><span id="status">menghubungkan...</span></span>
+  <label class="st">Segarkan
+    <select id="every"><option value="1000">1 dtk</option><option value="2000" selected>2 dtk</option><option value="5000">5 dtk</option><option value="0">Mati</option></select>
+  </label>
+  <label class="st">Tampilkan
+    <select id="limit"><option>20</option><option>50</option><option selected>100</option><option>200</option><option>500</option><option>1000</option></select>
+  </label>
+  <button id="now">Segarkan</button>
+  <button id="reset" class="danger">Reset server</button>
+</header>
+<main>
+  <div class="grid" id="cards"></div>
+  <div class="chips" id="chips"></div>
+
+  <section>
+    <h2>Grafik sensor <span class="st" id="chinfo"></span><span class="sp"></span>
+      <label class="st">Titik <select id="npts"><option>200</option><option selected>500</option><option>1000</option><option>2000</option></select></label>
+      <label class="st">Sumbu X <select id="xaxis"><option value="sensor">Waktu sensor</option><option value="time">Waktu terima</option><option value="seq">Nomor seq</option></select></label>
+    </h2>
+    <div class="legend" id="legend"></div>
+    <div class="charts" id="charts"></div>
+    <div class="empty" id="chempty" hidden>Belum ada data sensor yang bisa digambar. Grafik muncul otomatis untuk baris SENSE (suhu, kelembaban, tekanan, getaran tanah) dan untuk setiap kolom CSV yang bernilai angka.</div>
+  </section>
+
+  <section>
+    <h2>Pesan terakhir <span class="st" id="count"></span><span class="sp"></span>
+      <input id="q" type="search" placeholder="Cari device / isi data...">
+    </h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Waktu terima</th><th>Protokol</th><th>Device</th><th>Seq</th><th>Data (klik untuk memperluas)</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="empty" id="empty" hidden>Belum ada data. Jalankan simulator, lalu data akan muncul di sini.</div>
+  </section>
+
+  <section>
+    <h2>Per device</h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Device</th><th>Diterima</th><th>Seq terbesar</th><th>Hilang</th><th>Duplikat</th></tr></thead>
+      <tbody id="devs"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<div class="tip" id="tip"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+let timer = null, proto = "", lastData = [], lastStats = null, lastSeries = {};
+
+const n = (v, d = 0) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: d });
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const cls = (via) => { const v = via.toLowerCase(); return v.startsWith("http") ? "http" : v.startsWith("web") ? "ws" : v.startsWith("coap") ? "coap" : v.startsWith("mqtt") ? "mqtt" : v.startsWith("xmpp") ? "xmpp" : ""; };
+const clock = (iso) => { const d = new Date(iso); return d.toLocaleTimeString("id-ID", { hour12: false }).replace(/\./g, ":") + "." + String(d.getMilliseconds()).padStart(3, "0"); };
+
+async function get(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+function card(label, value, sub, bad) {
+  const c = el("div", "card");
+  c.append(el("div", "l", label), el("div", "v" + (bad ? " bad" : ""), value), el("div", "s", sub || "\u00a0"));
+  return c;
+}
+
+function renderStats(s) {
+  const c = $("#cards");
+  c.replaceChildren(
+    card("Diterima server", n(s.received), "dari seq terbesar " + n(s.expected)),
+    card("Hilang", n(s.missing), "loss " + n(s.lossPercent, 2) + " %", s.missing > 0),
+    card("Message rate", n(s.messageRate, 1), "pesan/detik"),
+    card("Throughput", n(s.throughputBps, 0), "B/s (" + n(s.throughputBps * 8 / 1000, 2) + " kbps)"),
+    card("Rata-rata ukuran", n(s.avgMessageBytes, 1), "byte/pesan"),
+    card("MQTT broker", s.mqtt && s.mqtt.connected ? "Terhubung" : "Putus", s.mqtt ? s.mqtt.topicPrefix : "", !(s.mqtt && s.mqtt.connected))
+  );
+  const chips = $("#chips");
+  chips.replaceChildren();
+  const all = el("button", "chip" + (proto === "" ? " act" : ""), "Semua (" + n(s.received) + ")");
+  all.onclick = () => { proto = ""; draw(); };
+  chips.append(all);
+  for (const [k, v] of Object.entries(s.byProtocol || {})) {
+    const b = el("button", "chip" + (proto === k ? " act" : ""), k + " (" + n(v) + ")");
+    b.onclick = () => { proto = k; draw(); };
+    chips.append(b);
+  }
+  const dv = $("#devs");
+  dv.replaceChildren();
+  for (const d of s.devices || []) {
+    const tr = el("tr");
+    tr.append(el("td", "", d.device), el("td", "", n(d.received)), el("td", "", n(d.maxSeq)), el("td", d.missing > 0 ? "bad" : "", n(d.missing)), el("td", "", n(d.duplicates)));
+    dv.append(tr);
+  }
+}
+
+function renderRows(data) {
+  const q = $("#q").value.trim().toLowerCase();
+  const rows = data.slice().reverse().filter((m) => (!proto || m.via === proto) &&
+    (!q || (m.device_id + " " + JSON.stringify(m.data)).toLowerCase().includes(q)));
+  const body = $("#rows");
+  body.replaceChildren();
+  for (const m of rows) {
+    const tr = el("tr");
+    const b = el("td"); b.append(el("span", "b " + cls(m.via), m.via));
+    const dt = el("td", "d", JSON.stringify(m.data));
+    tr.append(el("td", "", clock(m.received)), b, el("td", "", m.device_id), el("td", "", m.seq), dt);
+    tr.onclick = () => tr.classList.toggle("open");
+    body.append(tr);
+  }
+  $("#empty").hidden = rows.length > 0;
+  $("#count").textContent = "(" + rows.length + " ditampilkan)";
+}
+
+// ---------------- grafik sensor: satu grafik per parameter (data dari /series) ----------------
+const UNIT = { temperature: "°C", humidity: "%", pressure: "kPa" };   // ubah sesuai satuan sensor Anda
+const GROUPS = [
+  { id: "temperature", title: "Suhu", fields: ["temperature"] },
+  { id: "humidity", title: "Kelembaban", fields: ["humidity"] },
+  { id: "pressure", title: "Tekanan", fields: ["pressure"] },
+  { id: "vibration", title: "Getaran tanah", fields: ["vib_x", "vib_y", "vib_z"], labels: ["X", "Y", "Z"] },
+];
+const PAL = ["#3b82f6", "#f97316", "#22c55e", "#a855f7", "#ec4899", "#eab308", "#14b8a6", "#ef4444"];
+const colorOf = new Map(), hidden = new Set();
+let hovering = false;
+const colorFor = (k) => { if (!colorOf.has(k)) colorOf.set(k, PAL[colorOf.size % PAL.length]); return colorOf.get(k); };
+const S = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const p2 = (v) => String(v).padStart(2, "0");
+const tm = (ms, f, u) => { const d = new Date(ms);
+  return (u ? [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()] : [d.getHours(), d.getMinutes(), d.getSeconds()]).map(p2).join(":")
+    + (f ? "." + String(u ? d.getUTCMilliseconds() : d.getMilliseconds()).padStart(3, "0") : ""); };
+const dt = (ms, u) => { const d = new Date(ms);
+  return (u ? [d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear()] : [d.getDate(), d.getMonth() + 1, d.getFullYear()]).join("-") + " " + tm(ms, true, u); };
+const ny = (v, d) => Number(v).toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+// Ringkas >400 titik per garis dengan min/maks per kelompok, supaya puncak getaran tidak hilang
+function thin(a) {
+  if (a.length <= 400) return a;
+  const k = Math.ceil(a.length / 200), out = [];
+  for (let i = 0; i < a.length; i += k) {
+    const b = a.slice(i, i + k);
+    let lo = b[0], hi = b[0];
+    for (const p of b) { if (p.v < lo.v) lo = p; if (p.v > hi.v) hi = p; }
+    if (lo === hi) out.push(lo); else out.push(...(b.indexOf(lo) < b.indexOf(hi) ? [lo, hi] : [hi, lo]));
+  }
+  return out;
+}
+
+function collect() {
+  const devs = [], used = new Set(), charts = [];
+  const get = (f) => {
+    const out = new Map();
+    for (const [d, arr] of Object.entries(lastSeries[f] || {})) {
+      const pts = arr.filter((p) => !proto || p[4] === proto).map((p) => ({ t: p[0], ts: p[1], seq: p[2], v: p[3] }));
+      if (pts.length) { out.set(d, pts); if (!devs.includes(d)) devs.push(d); }
+    }
+    return out;
+  };
+  for (const g of GROUPS) {
+    const per = g.fields.map(get);
+    if (per.every((m) => m.size === 0)) continue;
+    g.fields.forEach((f) => used.add(f));
+    charts.push({ title: g.title + (UNIT[g.id] ? " (" + UNIT[g.id] + ")" : ""), names: g.labels, per });
+  }
+  for (const f of Object.keys(lastSeries)) {          // parameter lain (mis. kolom CSV) -> grafik sendiri
+    if (used.has(f)) continue;
+    const m = get(f);
+    if (m.size) charts.push({ title: f, names: null, per: [m] });
+  }
+  return { charts, devs };
+}
+
+function chart(c, devCount) {
+  const mode = $("#xaxis").value, multi = c.per.length > 1;
+  devCount = new Set(c.per.flatMap((dm) => [...dm.keys()])).size;   // awalan nama device hanya jika grafik ini berisi >1 device
+  const series = [];
+  c.per.forEach((dm, fi) => {
+    for (const [d, pts] of dm) {
+      if (hidden.has(d)) continue;
+      const name = multi ? (devCount > 1 ? d + " · " : "") + c.names[fi] : d;
+      series.push({ name, c: colorFor(multi ? "ax:" + name : d), pts });
+    }
+  });
+  const wrap = el("div", "ch" + (multi ? " wide" : "")), head = el("div", "t");
+  head.append(el("b", "", c.title));
+  wrap.append(head);
+  const raw = series.flatMap((s) => s.pts);
+  if (!raw.length) { head.append(el("span", "", "(semua device disembunyikan)")); return wrap; }
+
+  const useSensor = mode === "sensor" && raw.every((p) => p.ts != null), byX = mode === "seq";
+  const X = (p) => (byX ? p.seq : useSensor ? p.ts : p.t), utc = useSensor;
+  for (const s of series) s.pts = thin(s.pts.slice().sort((a, b) => X(a) - X(b)));
+  const all = series.flatMap((s) => s.pts);
+
+  let mn = Infinity, mx = -Infinity, sum = 0, x0 = Infinity, x1 = -Infinity, last = all[0];
+  for (const p of all) {
+    mn = Math.min(mn, p.v); mx = Math.max(mx, p.v); sum += p.v;
+    x0 = Math.min(x0, X(p)); x1 = Math.max(x1, X(p));
+    if (p.t >= last.t) last = p;
+  }
+  head.append(el("span", "", multi ? "min " + n(mn, 1) + " · maks " + n(mx, 1)
+    : "terakhir " + n(last.v, 2) + " · min " + n(mn, 2) + " · rata-rata " + n(sum / all.length, 2) + " · maks " + n(mx, 2)));
+  if (multi) {
+    const lgd = el("div", "lgd");
+    for (const s of series) { const i = el("i"); i.style.background = s.c; const w = el("span"); w.append(i, document.createTextNode(s.name)); lgd.append(w); }
+    wrap.append(lgd);
+  }
+
+  const W = multi ? 900 : 440, H = 200, L = 48, R = 10, T = 8, B = 22;
+  if (x0 === x1) { x0 -= byX ? 1 : 500; x1 += byX ? 1 : 500; }
+  let y0 = mn, y1 = mx;
+  if (y0 === y1) { const d = Math.abs(y0) * 0.05 || 1; y0 -= d; y1 += d; } else { const d = (y1 - y0) * 0.08; y0 -= d; y1 += d; }
+  const px = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
+  const py = (y) => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  const svg = S("svg", { viewBox: "0 0 " + W + " " + H });
+  const dec = y1 - y0 < 10 ? 2 : y1 - y0 < 100 ? 1 : 0;
+  for (let i = 0; i <= 4; i++) {
+    const v = y0 + ((y1 - y0) * i) / 4, y = py(v);
+    svg.append(S("line", { x1: L, x2: W - R, y1: y, y2: y, class: "gl" }));
+    const t = S("text", { x: L - 6, y: y + 3.5, "text-anchor": "end", class: "tk" });
+    t.textContent = ny(v, dec);
+    svg.append(t);
+  }
+  const span = x1 - x0, nx = multi ? 5 : 3;
+  for (let i = 0; i <= nx; i++) {
+    const v = x0 + (span * i) / nx;
+    const t = S("text", { x: px(v), y: H - 6, "text-anchor": i === 0 ? "start" : i === nx ? "end" : "middle", class: "tk" });
+    t.textContent = byX ? n(Math.round(v)) : span >= 86400000 ? dt(v, utc).slice(0, -7) : tm(v, span < 10000, utc);
+    svg.append(t);
+  }
+  const hit = [];
+  for (const s of series) {
+    if (s.pts.length > 1)
+      svg.append(S("path", { d: s.pts.map((p, i) => (i ? "L" : "M") + px(X(p)).toFixed(1) + " " + py(p.v).toFixed(1)).join(" "),
+        fill: "none", stroke: s.c, "stroke-width": 1.6, "stroke-linejoin": "round" }));
+    for (const p of s.pts) {
+      const cx = px(X(p)), cy = py(p.v);
+      hit.push({ cx, cy, p, s });
+      if (s.pts.length <= 60) svg.append(S("circle", { cx, cy, r: 2.4, fill: s.c }));
+    }
+  }
+  const mk = S("circle", { r: 5, fill: "none", "stroke-width": 2, visibility: "hidden" });
+  svg.append(mk);
+  const tip = $("#tip");
+  svg.onmouseenter = () => { hovering = true; };
+  svg.onmousemove = (e) => {
+    const r = svg.getBoundingClientRect(), mxp = ((e.clientX - r.left) / r.width) * W, myp = ((e.clientY - r.top) / r.height) * H;
+    let best = null, bd = Infinity;
+    for (const h of hit) { const d = (h.cx - mxp) ** 2 + (h.cy - myp) ** 2; if (d < bd) { bd = d; best = h; } }
+    if (!best) return;
+    mk.setAttribute("cx", best.cx); mk.setAttribute("cy", best.cy); mk.setAttribute("stroke", best.s.c); mk.setAttribute("visibility", "visible");
+    tip.textContent = best.s.name + " · " + n(best.p.v, 3) + " · seq " + best.p.seq + " · " + (useSensor ? dt(best.p.ts, true) : dt(best.p.t, false));
+    tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px";
+  };
+  svg.onmouseleave = () => { hovering = false; mk.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+  wrap.append(svg);
+  return wrap;
+}
+
+function renderCharts() {
+  const { charts, devs } = collect();
+  const lg = $("#legend"), box = $("#charts");
+  lg.replaceChildren();
+  if (devs.length > 1) for (const d of devs) {
+    const c = el("span", "lg" + (hidden.has(d) ? " off" : "")), dot = el("i");
+    dot.style.background = colorFor(d);
+    c.append(dot, document.createTextNode(d));
+    c.onclick = () => { hidden.has(d) ? hidden.delete(d) : hidden.add(d); renderCharts(); };
+    lg.append(c);
+  }
+  box.replaceChildren();
+  $("#chempty").hidden = charts.length > 0;
+  $("#chinfo").textContent = charts.length ? "(" + charts.length + " grafik, " + devs.length + " device)" : "";
+  charts.slice(0, 12).forEach((c) => box.append(chart(c, devs.length)));
+}
+
+function draw() {
+  if (lastStats) renderStats(lastStats);
+  renderRows(lastData);
+  if (!hovering) renderCharts();   // jangan menggambar ulang saat kursor sedang di atas grafik
+}
+
+function setStatus(ok, msg) {
+  $("#dot").className = "dot " + (ok ? "on" : "off");
+  $("#status").textContent = ok ? "terhubung • diperbarui " + new Date().toLocaleTimeString("id-ID", { hour12: false }).replace(/\./g, ":") : "gagal: " + msg;
+}
+
+async function refresh() {
+  try {
+    [lastStats, lastData, lastSeries] = await Promise.all([get("/stats"), get("/data?limit=" + $("#limit").value), get("/series?limit=" + $("#npts").value).then((r) => r.fields)]);
+    draw();
+    setStatus(true);
+  } catch (e) { setStatus(false, e.message); }
+}
+
+function schedule() {
+  clearInterval(timer);
+  const ms = Number($("#every").value);
+  if (ms > 0) timer = setInterval(refresh, ms);
+}
+
+$("#now").onclick = refresh;
+$("#xaxis").onchange = () => { hovering = false; renderCharts(); };
+$("#npts").onchange = refresh;
+$("#every").onchange = schedule;
+$("#limit").onchange = refresh;
+$("#q").oninput = () => renderRows(lastData);
+$("#reset").onclick = async () => {
+  if (!confirm("Hapus semua data dan statistik di server?")) return;
+  try { await fetch("/reset", { method: "POST" }); proto = ""; refresh(); } catch (e) { setStatus(false, e.message); }
+};
+
+refresh();
+schedule();
+</script>
+</body>
+</html>
