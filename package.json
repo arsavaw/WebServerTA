@@ -1,0 +1,17 @@
+{
+  "name": "iot-backend",
+  "version": "1.0.0",
+  "description": "Backend IoT: HTTP/2, WebSocket, XMPP-over-WebSocket, MQTT (broker publik), CoAP",
+  "main": "backend.js",
+  "scripts": {
+    "start": "node backend.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "coap": "^1.6.0",
+    "mqtt": "^5.17.0",
+    "ws": "^8.23.0"
+  }
+}
