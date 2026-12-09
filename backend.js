@@ -1,24 +1,3 @@
-/**
- * Backend IoT — satu tujuan untuk semua protokol:
- *   HTTP/2 (POST /ingest), WebSocket (/ws), CoAP (UDP 5683, POST /ingest),
- *   MQTT (berlangganan ke broker publik), XMPP-over-WebSocket (/xmpp, RFC 7395 versi minimal).
- *
- * Install  : npm install ws mqtt coap
- * Jalankan : node backend.js
- *
- * Environment variable (semua opsional):
- *   PORT=3000  HOST=127.0.0.1        HTTP/WebSocket (diakses lewat Nginx/Apache)
- *   COAP_PORT=5683                   UDP, mendengarkan di semua antarmuka (0 = nonaktif)
- *   MQTT_URL=mqtt://broker.hivemq.com:1883     (alternatif: mqtt://broker.emqx.io:1883)
- *   MQTT_PREFIX=iot-sim-unik         WAJIB sama dengan "Topic prefix" di MqttSimulator.
- *                                    Masuk: <prefix>/in/<device_id>   Teruskan keluar: <prefix>/out/<device_id>
- *   MQTT_QOS=1   FORWARD_TO_MQTT=1   (0 = jangan teruskan data HTTP/WS/CoAP/XMPP ke broker)
- *   ACK_AFTER_BROKER=1               balas ke klien setelah broker mengkonfirmasi (default: balas langsung)
- *   VERBOSE=1                        cetak setiap pesan yang diterima (lihat protokol + isi) di terminal backend
- *   XMPP_DOMAIN=localhost  XMPP_PASSWORD=...   (jika XMPP_PASSWORD diisi, autentikasi PLAIN diperiksa)
- *
- * Endpoint: POST /ingest, WS /ws, WS /xmpp, GET /dashboard (web), GET /data?limit=N, GET /series?limit=N, GET /stats, GET|POST /reset, GET /health
- */
 const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -28,7 +7,6 @@ const coap = require("coap");
 const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 3000;
-// Di Railway/hosting, PORT disediakan platform -> dengarkan di semua antarmuka (0.0.0.0). Lokal (di belakang Nginx): 127.0.0.1.
 const HOST = process.env.HOST || (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
 const COAP_PORT = Number(process.env.COAP_PORT ?? 5683);   // 0 = nonaktifkan CoAP (mis. di Railway yang tidak mendukung UDP publik)
 const MQTT_URL = process.env.MQTT_URL || "mqtt://broker.hivemq.com:1883";
