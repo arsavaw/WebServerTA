@@ -55,13 +55,13 @@ tr.open td.d{white-space:pre-wrap;word-break:break-all}
 <header>
   <h1>IoT Dashboard</h1>
   <span class="st"><span id="dot" class="dot"></span><span id="status">menghubungkan...</span></span>
-  <label class="st">Segarkan
+  <label class="st">Refresh
     <select id="every"><option value="1000">1 dtk</option><option value="2000" selected>2 dtk</option><option value="5000">5 dtk</option><option value="0">Mati</option></select>
   </label>
   <label class="st">Tampilkan
     <select id="limit"><option>20</option><option>50</option><option selected>100</option><option>200</option><option>500</option><option>1000</option></select>
   </label>
-  <button id="now">Segarkan</button>
+  <button id="now">Refresh</button>
   <button id="reset" class="danger">Reset server</button>
 </header>
 <main>
@@ -83,7 +83,7 @@ tr.open td.d{white-space:pre-wrap;word-break:break-all}
       <input id="q" type="search" placeholder="Cari device / isi data...">
     </h2>
     <div class="wrap"><table>
-      <thead><tr><th>Waktu terima</th><th>Protokol</th><th>Device</th><th>Seq</th><th>Data (klik untuk memperluas)</th></tr></thead>
+      <thead><tr><th>Waktu terima</th><th>Protokol</th><th>Device</th><th>Seq</th><th>Data</th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     <div class="empty" id="empty" hidden>Belum ada data. Jalankan simulator, lalu data akan muncul di sini.</div>
