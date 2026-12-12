@@ -75,7 +75,7 @@ tr.open td.d{white-space:pre-wrap;word-break:break-all}
     </h2>
     <div class="legend" id="legend"></div>
     <div class="charts" id="charts"></div>
-    <div class="empty" id="chempty" hidden>Belum ada data sensor yang bisa digambar. Grafik muncul otomatis untuk baris SENSE (suhu, kelembaban, tekanan, getaran tanah) dan untuk setiap kolom CSV yang bernilai angka.</div>
+    <div class="empty" id="chempty" hidden>Belum ada data sensor yang bisa digambar. Grafik muncul otomatis untuk baris SENSE (suhu, kelembaban, tekanan, getaran).</div>
   </section>
 
   <section>
@@ -173,7 +173,7 @@ const GROUPS = [
   { id: "temperature", title: "Suhu", fields: ["temperature"] },
   { id: "humidity", title: "Kelembaban", fields: ["humidity"] },
   { id: "pressure", title: "Tekanan", fields: ["pressure"] },
-  { id: "vibration", title: "Getaran tanah", fields: ["vib_x", "vib_y", "vib_z"], labels: ["X", "Y", "Z"] },
+  { id: "vibration", title: "Getaran", fields: ["vib_x", "vib_y", "vib_z"], labels: ["X", "Y", "Z"] },
 ];
 const PAL = ["#3b82f6", "#f97316", "#22c55e", "#a855f7", "#ec4899", "#eab308", "#14b8a6", "#ef4444"];
 const colorOf = new Map(), hidden = new Set();
